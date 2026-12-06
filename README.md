@@ -22,7 +22,7 @@ MIT License
 
 # Usage
 
-- exifdump.php (IFD とタグのダンプ。`-n` でタグ名を付ける)
+- exifdump.php (IFD とタグのダンプ。`-n` でタグ名を付ける。`-h` でヘッダ (14 バイト)、各 IFD (個数・エントリ・次の IFD の位置)、各タグのエントリ (12 バイト) と IFD の外の値のバイト列を 16 進ダンプで添える)
 
 ```
 % php vendor/yoya/io_exif/sample/exifdump.php
@@ -55,6 +55,12 @@ IFD:Exif
         0xA002(PixelXDimension): Type:LONG Count:1 Data: [0]640
         0xA003(PixelYDimension): Type:LONG Count:1 Data: [0]480
         0xA406(SceneCaptureType): Type:SHORT Count:1 Data: [0]0
+```
+
+- exifrebuild.php (parse した結果から build し直して書き出す)
+
+```
+% php vendor/yoya/io_exif/sample/exifrebuild.php -f input.exif > output.exif
 ```
 
 - PHP から使う
@@ -90,15 +96,16 @@ file_put_contents('out.exif', $exif->build());     // "Exif\0\0" から始まる
 - `build()` は、`IFDs` の並び順に IFD とその外の値を詰めて書き、最後にサムネイル (JPEGInterchangeFormat) とストリップを写して、オフセットを付け直す。
   タグは番号順に並べ、個数は `data` から決める。`data` を書き換えればその値が書き出される。値と IFD は 2 バイト境界に揃える。
   `addIFDRemoveList('GPSInfo')` などで指定した IFD は、それを指すタグ、それからしか指されない IFD と一緒に書き出さない (0th は消せない)。
+- `dump()` の `hexdump` オプションは、ヘッダの行とそのバイト列、各 IFD のバイト列 (`TagTable:` の行の後)、各タグのエントリと IFD の外の値のバイト列 (タグの行の後) を出す。エントリの位置は `IO_Exif_IFD` の `tagEntryOffsetTable` (タグ ID → 位置) に入る。
 
 # 既知の制限
 
 - JPEG ファイルはそのまま渡せない。APP1 の中身 (`Exif\0\0` から) を切り出して渡す。
 - 型は TIFF 6.0 の 1〜12 (BYTE, ASCII, SHORT, LONG, RATIONAL, SBYTE, UNDEFINED, SSHORT, SLONG, SRATIONAL, FLOAT, DOUBLE)。それ以外の型 (Exif 3.0 の UTF-8 型 129 など) があると例外になり、全体を読めない。
-- `build()` は元のバイト列をそのまま再現するのではなく、配置を詰め直す (隙間は無くなり、オフセットは変わる)。
+- `build()` は元のバイト列をそのまま再現するのではなく、配置を詰め直す (隙間は無くなり、オフセットは変わる)。build と同じ並べ方 (各 IFD のタグは番号順で、その直後に IFD の外の値。最後に画像データ。2 バイト境界で隙間無し) の入力なら、手を加えない build は入力と同じバイト列になる。
   - MakerNote はバイト列のまま別の位置へ移るので、TIFF ヘッダからのオフセットを中に持つ形式の MakerNote は、中のオフセットが合わなくなる。
   - 次のものは書き出せず例外になる: 読んでいない IFD を指すポインタ (SubIFDs など)、IFD1 の後に続く IFD、FreeOffsets、旧 JPEG の表 (JPEGQTables など)、ExtraCameraProfiles、データの外を指すオフセット。
-- `exifdump.php` の `-h` と `-v` は受け付けるが、出力は変わらない。
+- `exifdump.php` の `-v` は受け付けるが、出力は変わらない。
 
 # Test
 
