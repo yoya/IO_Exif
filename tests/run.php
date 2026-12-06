@@ -497,7 +497,7 @@ foreach (array_diff($madeFiles, ['truncated.exif']) as $file) {
     foreach ([[], ['name' => true], ['hexdump' => true, 'verbose' => true]] as $opts) {
         list($out, $err) = dumpExif(parseExif(file_get_contents("$dataDir/$file")), $opts);
         $dumps[$file][json_encode($opts)] = $out;
-        check("$file dump ".json_encode($opts), [null, 0], [$err, strpos($out, "IFD:0th\n")]);
+        check("$file dump ".json_encode($opts), [null, 0, true], [$err, strpos($out, empty($opts['hexdump']) ? "IFD:0th\n" : "Header: Exif "), strpos($out, "IFD:0th\n") !== false]);
     }
 }
 restore_error_handler();
@@ -594,7 +594,7 @@ foreach (array_merge(array_diff($madeFiles, ['truncated.exif']),
     $path = (strpos($file, '/') === false) ? "$dataDir/$file" : $file;
     foreach ([[], ['-n'], ['-n', '-h', '-v']] as $opts) {
         list($status, $out, $err) = runPHP(array_merge(['sample/exifdump.php', '-f', $path], $opts));
-        check("exifdump ".basename($path)." ".implode(' ', $opts), [0, '', 0], [$status, $err, strpos($out, "IFD:0th\n")]);
+        check("exifdump ".basename($path)." ".implode(' ', $opts), [0, '', 0, true], [$status, $err, strpos($out, in_array('-h', $opts) ? "Header: Exif " : "IFD:0th\n"), strpos($out, "IFD:0th\n") !== false]);
     }
 }
 list($status, $out, $err) = runPHP(['sample/exifdump.php', '-n', '-f', "$dataDir/all-ii.exif"]);
@@ -603,6 +603,46 @@ list($status, $out, $err) = runPHP(['sample/exifdump.php']);
 check("exifdump usage", [1, ''], [$status, $out]);
 list($status, $out, $err) = runPHP(['sample/exifdump.php', '-f', "$dataDir/truncated.exif"]);
 check("exifdump truncated fails", true, $status > 0);
+
+// dump -h: the header, each IFD (count, entries, next IFD offset), each entry and its out-of-line value
+function hexdumpOf($data, $offset, $length) {
+    $b = new IO_Bit();
+    $b->input($data);
+    ob_start();
+    $b->hexdump($offset, $length);
+    return ob_get_clean();
+}
+foreach (['all-mm.exif', 'all-ii.exif', '0th-only-ii.exif'] as $file) {
+    $data = file_get_contents("$dataDir/$file");
+    $exif = parseExif($data);
+    list($plain, $err) = dumpExif($exif, ['name' => true]);
+    $mm = (substr($data, 6, 2) === 'MM');
+    $expect = "Header: Exif ByteOrder:".($mm ? "MM(BigEndian)" : "II(LittleEndian)")." TIFFVersion:0x002A 0thIFDOffset:8\n".hexdumpOf($data, 0, 14);
+    $ifd = null;
+    $i = 0;
+    foreach (explode("\n", rtrim($plain, "\n")) as $line) {
+        $expect .= $line."\n";
+        if (preg_match('/^IFD:(.*)$/', $line, $m)) {
+            $ifd = $exif->IFDs[$m[1]];
+            $i = 0;
+        } else if (strpos($line, '    TagTable:') === 0) {
+            $expect .= hexdumpOf($data, $ifd->baseOffset, 2 + 12 * count($ifd->tagTable) + 4);
+        } else if (preg_match('/^        0x([0-9A-F]{4})/', $line, $m)) {
+            $entry = $ifd->baseOffset + 2 + 12 * $i++;
+            $expect .= hexdumpOf($data, $entry, 12);
+            $tag = $ifd->tagTable[hexdec($m[1])];
+            $size = IO_Exif_Tag::getDataSize($tag->type, $tag->count);
+            if (($size > 4) && ! isset(IO_Exif_IFD::getIFDNameTable()[hexdec($m[1])])) {
+                $expect .= hexdumpOf($data, 6 + unpack($mm ? 'N' : 'V', substr($data, $entry + 8, 4))[1], $size);
+            }
+        }
+    }
+    list($out, $err) = dumpExif($exif, ['name' => true, 'hexdump' => true]);
+    check("$file dump -h", $expect, $out);
+    check("$file dump without -h: no hexdump", false, strpos($plain, '0123456789abcdef'));
+    list($status, $out, $err) = runPHP(['sample/exifdump.php', '-n', '-h', '-f', "$dataDir/$file"]);
+    check("exifdump -h $file", [0, '', $expect], [$status, $err, $out]);
+}
 
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);

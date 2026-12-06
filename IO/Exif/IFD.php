@@ -16,6 +16,7 @@ class IO_Exif_IFD {
     var $extendSize = null;
     var $tagTable = null;
     var $modified = false;
+    var $tagEntryOffsetTable = null; // tagNo => offset of the 12 byte entry (for dump -h)
     static function Factory($bit, $baseOffset, $ifdName, $parentOffsets = []) {
         if (isset($parentOffsets[$baseOffset])) {
             throw new Exception("IFD loop: $ifdName at offset $baseOffset");
@@ -48,7 +49,9 @@ class IO_Exif_IFD {
         $tagTable = array();
         $IFDNameTable = self::getIFDNameTable();
         $elementSizeTable = IO_Exif_Tag::getElementSizetable();
+        $this->tagEntryOffsetTable = array();
         for ($i = 0 ; $i < $nTags ; $i++) {
+            $entryOffset = $bit->getByteOffset();
             $tagNo    = $bit->getSHORT();
             $tagType  = $bit->getSHORT();
             $tagCount = $bit->getLONG();
@@ -80,6 +83,7 @@ class IO_Exif_IFD {
                     $this->extendSize = $esize;
                 }
             }
+            $this->tagEntryOffsetTable[$tagNo] = $entryOffset;
             $tagTable[$tagNo] = IO_Exif_Tag::Factory($tagType, $tagCount, $tagOffset, $tagData, $bit->getByteOrder());
         }
         $nextOffset = $bit->getByteOffset(); // offset save
@@ -107,6 +111,11 @@ class IO_Exif_IFD {
         echo $indentSpace."ExtendOffset:".$this->extendOffset." ";
         echo "ExtendSize:".$this->extendSize.PHP_EOL;
         echo $indentSpace."TagTable:(count=".count($this->tagTable).")".PHP_EOL;
+        // hexdump: the IFD (count, entries, next IFD offset), then each entry and its out-of-line value
+        $bitin = (empty($opts['hexdump']) || empty($opts['hexdumpBit'])) ? null : $opts['hexdumpBit'];
+        if ($bitin) {
+            $bitin->hexdump($this->baseOffset, $this->baseSize + 4);
+        }
         foreach ($this->tagTable as $tagId => $tag) {
             echo $indentSpace2;
             $tagIdHex = sprintf("0x%04X", $tagId);
@@ -117,6 +126,13 @@ class IO_Exif_IFD {
                 echo "$tagIdHex($tagName):";
             }
             $tag->dump($opts);
+            if ($bitin && isset($this->tagEntryOffsetTable[$tagId])) {
+                $bitin->hexdump($this->tagEntryOffsetTable[$tagId], 12);
+                if (($tag->offset !== null) && ($tag->data !== null)) { // out-of-line value
+                    $bitin->hexdump(self::IFD_OFFSET_BASE + $tag->offset,
+                                    IO_Exif_Tag::getDataSize($tag->type, $tag->count));
+                }
+            }
         }
     }
 }

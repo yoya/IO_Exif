@@ -303,6 +303,18 @@ class IO_Exif {
         return "Exif\0\0".$bit->output();
     }
     function dump($opts = array()) {
+        if ((! empty($opts['hexdump'])) && is_string($this->exifData)) {
+            $bitin = new IO_Bit();
+            $bitin->input($this->exifData);
+            $opts['hexdumpBit'] = $bitin;
+            $header = substr($this->exifData, 0, 14);
+            if (strlen($header) === 14) {
+                $u = unpack(($this->byteOrder == 1) ? 'nversion/NoffsetIFD' : 'vversion/VoffsetIFD', substr($header, 8));
+                printf("Header: Exif ByteOrder:%s TIFFVersion:0x%04X 0thIFDOffset:%d".PHP_EOL,
+                       ($this->byteOrder == 1) ? 'MM(BigEndian)' : 'II(LittleEndian)', $u['version'], $u['offsetIFD']);
+            }
+            $bitin->hexdump(0, 14);
+        }
         foreach ($this->IFDs as $ifdName => $offsetTable) {
             echo "IFD:$ifdName".PHP_EOL;
             $opts += ['indent' => 1];
