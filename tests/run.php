@@ -644,5 +644,20 @@ foreach (['all-mm.exif', 'all-ii.exif', '0th-only-ii.exif'] as $file) {
     check("exifdump -h $file", [0, '', $expect], [$status, $err, $out]);
 }
 
+// build: edit then build, counts and offsets recomputed
+$data = file_get_contents("$dataDir/all-ii.exif");
+$exif = parseExif($data);
+$old = $exif->IFDs['0th']->tagTable[0x010F]->data;
+$exif->IFDs['0th']->tagTable[0x010F]->data = "IO_Exif edited\0";  // 8 -> 15 bytes
+$out = $exif->build();
+$exif2 = parseExif($out);
+check("build edit: Make count", [15, "IO_Exif edited\0"],
+      [$exif2->IFDs['0th']->tagTable[0x010F]->count, $exif2->IFDs['0th']->tagTable[0x010F]->data]);
+check("build edit: size", strlen($data) + 8, strlen($out)); // 7 more bytes, word aligned
+check("build edit: Exif IFD moved", $exif->IFDs['Exif']->baseOffset + 8, $exif2->IFDs['Exif']->baseOffset);
+check("build edit: thumbnail moved", substr($data, 6 + $exif->IFDs['1th']->tagTable[0x0201]->data[0], 9),
+      substr($out, 6 + $exif2->IFDs['1th']->tagTable[0x0201]->data[0], 9));
+check("build edit: thumbnail offset", $exif->IFDs['1th']->tagTable[0x0201]->data[0] + 8, $exif2->IFDs['1th']->tagTable[0x0201]->data[0]);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
