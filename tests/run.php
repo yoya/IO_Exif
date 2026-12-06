@@ -659,5 +659,18 @@ check("build edit: thumbnail moved", substr($data, 6 + $exif->IFDs['1th']->tagTa
       substr($out, 6 + $exif2->IFDs['1th']->tagTable[0x0201]->data[0], 9));
 check("build edit: thumbnail offset", $exif->IFDs['1th']->tagTable[0x0201]->data[0] + 8, $exif2->IFDs['1th']->tagTable[0x0201]->data[0]);
 
+// sample/exifrebuild.php
+foreach (array_diff($madeFiles, ['truncated.exif']) as $file) {
+    list($status, $out, $err) = runPHP(['sample/exifrebuild.php', '-f', "$dataDir/$file"]);
+    check("exifrebuild $file", [0, '', md5_file("$dataDir/$file")], [$status, $err, md5($out)]);
+}
+$out = shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, '-d', 'include_path='.get_include_path(), dirname(__FILE__).'/../sample/exifrebuild.php', '-f', '-']))
+                  .' < '.escapeshellarg("$dataDir/all-mm.exif"));
+check("exifrebuild stdin", md5_file("$dataDir/all-mm.exif"), md5($out));
+list($status, $out, $err) = runPHP(['sample/exifrebuild.php', '-f', "$dataDir/truncated.exif"]);
+check("exifrebuild truncated", [1, '', "getData: 67 < 296 + 15\n"], [$status, $out, $err]);
+list($status, $out, $err) = runPHP(['sample/exifrebuild.php']);
+check("exifrebuild usage", [1, '', 0], [$status, $out, strpos($err, 'Usage: php exifrebuild.php -f <exif_file>')]);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
