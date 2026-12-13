@@ -672,5 +672,21 @@ check("exifrebuild truncated", [1, '', "getData: 67 < 296 + 15\n"], [$status, $o
 list($status, $out, $err) = runPHP(['sample/exifrebuild.php']);
 check("exifrebuild usage", [1, '', 0], [$status, $out, strpos($err, 'Usage: php exifrebuild.php -f <exif_file>')]);
 
+// Exif 3.0 UTF-8: count bytes including NUL, not characters.
+foreach ([true, false] as $bigEndian) {
+    $bo = $bigEndian ? 'MM' : 'II';
+    $text = "猫\0";
+    $image = parseExif(exif($bigEndian, [[0x010E, 129, strlen($text), $text]]));
+    $tag = $image->IFDs['0th']->tagTable[0x010E];
+    check("$bo UTF-8 inline", [129, 4, $text], [$tag->type, $tag->count, $tag->data]);
+    $tag->data = "日本語\0";
+    $copy = parseExif($image->build());
+    $tag = $copy->IFDs['0th']->tagTable[0x010E];
+    check("$bo UTF-8 external", [129, 10, "日本語\0"], [$tag->type, $tag->count, $tag->data]);
+    ob_start();
+    $copy->dump();
+    check("$bo UTF-8 dump", true, strpos(ob_get_clean(), 'Type:UTF-8 Count:10') !== false);
+}
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
