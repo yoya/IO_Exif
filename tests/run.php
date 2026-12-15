@@ -536,9 +536,17 @@ checkThrows("0th offset beyond the end", '/./', function () use ($data) { parseE
 checkThrows("1th offset beyond the end", '/./', function () use ($data) {
     parseExif(substr_replace($data, pack('V', strlen($data)), 6 + 8 + 2 + 12 * 23, 4));
 });
-checkThrows("unknown field type", '/unknown type 13/', function () use ($data) {
-    parseExif(substr_replace($data, pack('v', 13), 6 + 8 + 2 + 2, 2));
-});
+// an unknown field type: parse keeps the 4-byte value field, build refuses
+$unknown = substr_replace($data, pack('v', 13), 6 + 8 + 2 + 2, 2);
+$exif = parseExif($unknown);
+$tagNo = unpack('v', substr($data, 6 + 8 + 2, 2))[1];
+$tag = $exif->IFDs['0th']->tagTable[$tagNo];
+check("unknown field type: parsed", [13, null, null, substr($data, 6 + 8 + 2 + 8, 4)],
+      [$tag->type, $tag->offset, $tag->data, $tag->raw]);
+check("unknown field type: other tags", count(parseExif($data)->IFDs), count($exif->IFDs));
+list($out, $err) = dumpExif($exif, []);
+check("unknown field type: dump", [null, 1], [$err, preg_match('/Type:\(Unknown:13\) Count:\d+ Raw:[0-9a-f]{8}$/m', $out)]);
+check("unknown field type: build", sprintf('build: 0x%04X in IFD:0th has an unknown type 13 (not supported)', $tagNo), buildError($exif));
 checkThrows("entry count beyond the end", '/./', function () use ($data) { parseExif(substr_replace($data, pack('v', 0xFFFF), 14, 2)); });
 checkThrows("Exif pointer beyond the end", '/./', function () use ($data) {
     $pos = strpos($data, pack('vvV', 0x8769, 4, 1));

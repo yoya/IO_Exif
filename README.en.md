@@ -86,7 +86,7 @@ file_put_contents('out.exif', $exif->build());     // data starting with "Exif\0
 |---|---|
 | `IO_Exif` | The whole Exif. `parse()` checks the header (`Exif\0\0`, byte order `MM`/`II`, TIFF version 0x2A), reads the IFDs and builds `IFDs` (IFD name → `IO_Exif_IFD`). `dump()` / `build()` |
 | `IO_Exif_IFD` | One IFD. It holds `tagTable` (tag ID → `IO_Exif_Tag`), the position and size of the IFD itself (`baseOffset`, `baseSize`) and the range of the values stored outside the IFD (`extendOffset`, `extendSize`) |
-| `IO_Exif_Tag` | One tag. It holds the type (`type`), count (`count`), value position (`offset`) and value (`data`). The tag name table (`getTagName()`) is here too |
+| `IO_Exif_Tag` | One tag. It holds the type (`type`), count (`count`), value position (`offset`), value (`data`), and the value field of an unknown type (`raw`). The tag name table (`getTagName()`) is here too |
 | `IO_Exif_Bit` | Extends `IO_Bit`. Reads and writes BYTE / SHORT / LONG / RATIONAL and so on in the given byte order |
 
 - `data` is the raw bytes for ASCII and UNDEFINED, and an array of values otherwise (RATIONAL is `[numerator, denominator]`).
@@ -101,7 +101,7 @@ file_put_contents('out.exif', $exif->build());     // data starting with "Exif\0
 # Known limitations
 
 - A JPEG file cannot be passed as is. Cut out the content of APP1 (from `Exif\0\0`) and pass that.
-- Supported field types include TIFF 6.0 types 1 to 12, and Exif 3.0 UTF-8 (129). UTF-8 retains the original bytes including the terminating NUL, without validation or conversion. Other types raise an exception.
+- Supported field types include TIFF 6.0 types 1 to 12, and Exif 3.0 UTF-8 (129). UTF-8 retains the original bytes including the terminating NUL, without validation or conversion. A tag of any other type keeps its 4-byte value field as is in `raw`, since its size is unknown; `dump()` shows it as `Type:(Unknown:<type>)`, and `build()` throws an exception if such a tag is present.
 - `build()` does not reproduce the input bytes; it lays the data out again (gaps disappear and offsets change). An input laid out the way build writes it (tags of each IFD in number order, each IFD directly followed by its out-of-line values, then the image data, aligned to 2 bytes with no gaps) builds back to the same bytes when unmodified.
   - MakerNote moves as raw bytes, so a MakerNote format that holds offsets from the TIFF header inside it ends up with wrong offsets.
   - These cannot be written and throw an exception: a pointer to an IFD that was not read (such as SubIFDs), an IFD after IFD1, FreeOffsets, the old JPEG tables (JPEGQTables and so on), ExtraCameraProfiles, and offsets outside the data.

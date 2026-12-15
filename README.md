@@ -86,7 +86,7 @@ file_put_contents('out.exif', $exif->build());     // "Exif\0\0" から始まる
 |---|---|
 | `IO_Exif` | Exif 全体。`parse()` でヘッダ (`Exif\0\0`、バイトオーダー `MM`/`II`、TIFF バージョン 0x2A) を確かめ、IFD を読んで `IFDs` (IFD 名 → `IO_Exif_IFD`) を作る。`dump()` / `build()` |
 | `IO_Exif_IFD` | IFD 1 個。`tagTable` (タグ ID → `IO_Exif_Tag`) と、IFD 本体の位置・大きさ (`baseOffset`, `baseSize`)、IFD の外に置かれた値の範囲 (`extendOffset`, `extendSize`) を持つ |
-| `IO_Exif_Tag` | タグ 1 個。型 (`type`)、個数 (`count`)、値の位置 (`offset`)、値 (`data`) を持つ。タグ名の表 (`getTagName()`) もここ |
+| `IO_Exif_Tag` | タグ 1 個。型 (`type`)、個数 (`count`)、値の位置 (`offset`)、値 (`data`)、知らない型のときの値の欄 (`raw`) を持つ。タグ名の表 (`getTagName()`) もここ |
 | `IO_Exif_Bit` | `IO_Bit` の拡張。バイトオーダーに従って BYTE / SHORT / LONG / RATIONAL などを読み書きする |
 
 - `data` は、ASCII と UNDEFINED ならバイト列のまま、それ以外は値の配列 (RATIONAL は `[分子, 分母]`)。
@@ -101,7 +101,7 @@ file_put_contents('out.exif', $exif->build());     // "Exif\0\0" から始まる
 # 既知の制限
 
 - JPEG ファイルはそのまま渡せない。APP1 の中身 (`Exif\0\0` から) を切り出して渡す。
-- TIFF 6.0 の型 1〜12、Exif 3.0 の UTF-8 (129) に対応します。UTF-8 は終端の NUL を含むバイト列のまま読み書きし、文字コードの検証や変換はしません。その他の型は例外になります。
+- TIFF 6.0 の型 1〜12、Exif 3.0 の UTF-8 (129) に対応します。UTF-8 は終端の NUL を含むバイト列のまま読み書きし、文字コードの検証や変換はしません。その他の型のタグは、大きさが分からないので値の欄 (4 バイト) を `raw` にそのまま持ち、`dump()` は `Type:(Unknown:型番号)` と表示します。そのタグがあると `build()` は例外になります。
 - `build()` は元のバイト列をそのまま再現するのではなく、配置を詰め直す (隙間は無くなり、オフセットは変わる)。build と同じ並べ方 (各 IFD のタグは番号順で、その直後に IFD の外の値。最後に画像データ。2 バイト境界で隙間無し) の入力なら、手を加えない build は入力と同じバイト列になる。
   - MakerNote はバイト列のまま別の位置へ移るので、TIFF ヘッダからのオフセットを中に持つ形式の MakerNote は、中のオフセットが合わなくなる。
   - 次のものは書き出せず例外になる: 読んでいない IFD を指すポインタ (SubIFDs など)、IFD1 の後に続く IFD、FreeOffsets、旧 JPEG の表 (JPEGQTables など)、ExtraCameraProfiles、データの外を指すオフセット。

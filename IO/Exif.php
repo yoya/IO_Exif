@@ -123,6 +123,9 @@ class IO_Exif {
             ksort($tagTable);
             foreach ($tagTable as $tagNo => $tag) {
                 $tagHex = sprintf("0x%04X", $tagNo);
+                if ($tag->raw !== null) {
+                    throw new Exception("build: $tagHex in IFD:$ifdName has an unknown type {$tag->type} (not supported)");
+                }
                 if (isset($IFDNameTable[$tagNo]) || ($tagNo === 0x014A) || ($tag->type === 13)) {
                     if (isset($IFDNameTable[$tagNo])) {
                         if ($tag->data !== null) {

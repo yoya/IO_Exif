@@ -56,6 +56,14 @@ class IO_Exif_IFD {
             $tagType  = $bit->getSHORT();
             $tagCount = $bit->getLONG();
 
+            if (! isset($elementSizeTable[$tagType])) {
+                // unknown type: the size is unknown, keep the value field as is
+                $tag = IO_Exif_Tag::Factory($tagType, $tagCount, null, null, $bit->getByteOrder());
+                $tag->raw = $bit->getData(4);
+                $this->tagEntryOffsetTable[$tagNo] = $entryOffset;
+                $tagTable[$tagNo] = $tag;
+                continue;
+            }
             $tagOffset = null;
             $tagData = null;
             $dataSize = IO_Exif_Tag::getDataSize($tagType, $tagCount);
