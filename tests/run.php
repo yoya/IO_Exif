@@ -696,5 +696,14 @@ foreach ([true, false] as $bigEndian) {
     check("$bo UTF-8 dump", true, strpos(ob_get_clean(), 'Type:UTF-8 Count:10') !== false);
 }
 
+// tag names of Exif 2.31, 2.32, 3.0 and GPS 0x0015/0x0016
+$names = [];
+foreach ([0x9010, 0x9012, 0x9400, 0x9405, 0xA436, 0xA43C, 0xA460, 0xA462, 0x0015, 0x0016] as $tagNo) {
+    $names []= IO_Exif_Tag::getTagName($tagNo);
+}
+check("tag names Exif 2.31-3.0 and GPS", ['OffsetTime', 'OffsetTimeDigitized', 'Temperature', 'CameraElevationAngle',
+      'ImageTitle', 'MetadataEditingSoftware', 'CompositeImage', 'SourceExposureTimesOfCompositeImage',
+      'GPSDestLongitudeRef', 'GPSDestLongitude'], $names);
+
 echo "passed: $passed, failed: $failed".PHP_EOL;
 exit($failed ? 1 : 0);
